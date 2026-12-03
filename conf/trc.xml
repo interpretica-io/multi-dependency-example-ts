@@ -1655,6 +1655,25 @@
           </test>
         </iter>
       </test>
+      <test name="riscv64" type="package">
+        <objective/>
+        <notes/>
+        <iter result="PASSED">
+          <notes/>
+          <test name="riscv64_asm_builds" type="script">
+            <objective/>
+            <notes/>
+          </test>
+          <test name="riscv64_asm_runs" type="script">
+            <objective/>
+            <notes/>
+          </test>
+          <test name="riscv64_asm_isolated" type="script">
+            <objective/>
+            <notes/>
+          </test>
+        </iter>
+      </test>
       <test name="fs" type="package">
         <objective/>
         <notes/>

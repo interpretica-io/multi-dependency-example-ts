@@ -1,0 +1,88 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>riscv64 assembly example tests</description>
+
+    <!-- @page mde-riscv64 riscv64 Assembly Tests
+          @objective Check the riscv64 assembly example: it builds, runs
+                     under emulation and does not disturb the normal build.
+
+          @par Test Groups:
+          - @ref mde-riscv64-riscv64_asm_builds   - H1: the example assembles
+                                                    into a RISC-V ELF64
+          - @ref mde-riscv64-riscv64_asm_runs     - H2: it prints its line
+                                                    under qemu-riscv64
+          - @ref mde-riscv64-riscv64_asm_isolated - H3: the build and run
+                                                    script do not need the
+                                                    riscv64 tools
+    -->
+
+    <author mailto="midair@localhost" />
+
+    <session track_conf="silent">
+        <!-- @page mde-riscv64-riscv64_asm_builds Build the riscv64 Example
+              @objective Run the project's riscv64 build target and check the
+                         ELF header of the result (settles H1).
+
+              @par Scenario:
+              -# Skip without riscv64-linux-gnu-as and -ld on the agent.
+              -# Fail when the project has no riscv64 source, the target does
+                 not build, or the output is missing.
+              -# readelf -h must say Machine RISC-V and Class ELF64; the
+                 text is an artifact.
+              -# Control: the same check must reject a host binary.
+        -->
+        <run name="riscv64_asm_builds">
+            <script name="riscv64_asm_builds">
+                <objective>
+                    Build the riscv64 example and check its ELF header.
+
+                    @md
+                </objective>
+            </script>
+        </run>
+
+        <!-- @page mde-riscv64-riscv64_asm_runs Run the riscv64 Example
+              @objective Run the built example under qemu-riscv64 (settles
+                         H2).
+
+              @par Scenario:
+              -# Skip without qemu-riscv64 (or qemu-riscv64-static).
+              -# Run the binary through a TE job; stdout must be exactly
+                 the fixed line and the exit code 0; stdout is an artifact.
+              -# Control: an x86_64 binary under the same emulator must
+                 fail.
+        -->
+        <run name="riscv64_asm_runs">
+            <script name="riscv64_asm_runs">
+                <objective>
+                    Run the riscv64 example under qemu-riscv64.
+
+                    @md
+                </objective>
+            </script>
+        </run>
+
+        <!-- @page mde-riscv64-riscv64_asm_isolated Build Without riscv64 Tools
+              @objective Build a copy of the example with the riscv64 tools
+                         hidden from PATH (settles H3).
+
+              @par Scenario:
+              -# scripts/riscv64-isolated.sh hides the tools, runs
+                 ./build.sh on a copy, and runs scripts/run.sh guess with
+                 the normal and the hidden PATH.
+              -# build.sh must exit 0, leave the x86_64 artifacts, skip the
+                 riscv64 step and build no riscv64 binary.
+              -# The run script must give the same exit code both times.
+        -->
+        <run name="riscv64_asm_isolated">
+            <script name="riscv64_asm_isolated">
+                <objective>
+                    Build with the riscv64 tools hidden and compare the run
+                    script's exit codes.
+
+                    @md
+                </objective>
+            </script>
+        </run>
+    </session>
+</package>

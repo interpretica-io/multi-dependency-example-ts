@@ -60,8 +60,10 @@ echo "midair-setup: installing the toolchains and tools (base, exposure, ts)"
 # of the installer is reported with its status and the parts are then retried
 # one at a time; only a node or npm that is gone fails the setup.
 ENSURE_FAILED=
-if ! "${ENSURE}" "${ROOT}" base exposure ts soft; then
-    rc=$?
+ENSURE_RC=0
+"${ENSURE}" "${ROOT}" base exposure ts soft || ENSURE_RC=$?
+if [ "${ENSURE_RC}" != 0 ]; then
+    rc="${ENSURE_RC}"
     echo "midair-setup: WARNING: ensure-web-deps.sh base exposure ts exited with status ${rc}, retrying each part" >&2
     for comp in base exposure ts; do
         "${ENSURE}" "${ROOT}" ${comp} soft ||
@@ -191,6 +193,25 @@ for c in python3 python3-config curl readelf nm objdump strings ldd dpkg \
 done
 [ -z "${TOOLMISS}" ] || fail "missing after the install:${TOOLMISS}"
 echo "midair-setup: all 26 tools of the suite prologue are present"
+
+# The riscv64 assembler, linker and the user-mode emulator the riscv64 tests
+# use; a missing one is installed here, not skipped by a test.
+RV_PKGS=
+command -v riscv64-linux-gnu-as >/dev/null 2>&1 || RV_PKGS="${RV_PKGS} binutils-riscv64-linux-gnu"
+command -v riscv64-linux-gnu-ld >/dev/null 2>&1 || RV_PKGS="${RV_PKGS} binutils-riscv64-linux-gnu"
+command -v qemu-riscv64 >/dev/null 2>&1 || command -v qemu-riscv64-static >/dev/null 2>&1 || RV_PKGS="${RV_PKGS} qemu-user"
+if [ -n "${RV_PKGS}" ]; then
+    echo "midair-setup: installing${RV_PKGS} for the riscv64 tests"
+    ${SUDO} apt-get update >&2 || fail "apt-get update failed"
+    ${SUDO} apt-get install -y $(echo ${RV_PKGS} | tr ' ' '\n' | sort -u) >&2 ||
+        fail "apt-get install${RV_PKGS} failed"
+fi
+for c in riscv64-linux-gnu-as riscv64-linux-gnu-ld; do
+    command -v "$c" >/dev/null 2>&1 || fail "$c is missing after the install"
+done
+command -v qemu-riscv64 >/dev/null 2>&1 || command -v qemu-riscv64-static >/dev/null 2>&1 ||
+    fail "qemu-riscv64 is missing after the install"
+echo "midair-setup: riscv64 tools present"
 
 # cmp, pkill and timeout are used by the ts_example tests.
 for c in cmp pkill timeout; do

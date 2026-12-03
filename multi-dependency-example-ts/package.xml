@@ -128,6 +128,13 @@
             <package name="devtool" />
         </run>
 
+        <!-- @page mde-riscv64 riscv64 Assembly Tests
+              @objective The riscv64 assembly example: build, emulated run, isolation.
+        -->
+        <run>
+            <package name="riscv64" />
+        </run>
+
 
         <!-- @page mde-fs Filesystem Tests
               @objective The example tree on disk: permissions, secrets, integrity (tsf-fs).
