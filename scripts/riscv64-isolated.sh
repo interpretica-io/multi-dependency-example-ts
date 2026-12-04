@@ -56,7 +56,13 @@ if [ -z "${HIDDEN}" ]; then echo "hidden=1"; else echo "hidden=0"; fi
 run_script() {
     local tag="$1"
     shift
-    ( cd "${TOP}" && TS_TOPDIR="${TOP}" "$@" ./scripts/run.sh guess --help ) \
+    # Drop the variables of the TE run this script is called from, so the
+    # nested script cannot touch the live run's directories or sockets.
+    local drop
+    drop="$(env | sed -n 's/^\(TE_[A-Z_]*\|RCF_[A-Z_]*\|CONFIGURATOR_[A-Z_]*\)=.*/-u \1/p' \
+            | grep -v -e '^-u TE_BASE$' -e '^-u TE_TS_MDE_SRC$' | tr '\n' ' ')"
+    ( cd "${TOP}" && TS_TOPDIR="${TOP}" env ${drop} "$@" \
+          timeout 300 ./scripts/run.sh guess --help </dev/null ) \
         > "${WORK}/run-${tag}.log" 2>&1
     echo $?
 }
