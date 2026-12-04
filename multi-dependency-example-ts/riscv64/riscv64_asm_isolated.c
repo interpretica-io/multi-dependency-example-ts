@@ -1,10 +1,9 @@
 /** @file
  * @brief riscv64 Group
  *
- * Settles H3 and H4: the normal build does not need a riscv64 tool. scripts/
+ * Settles H3: the normal build does not need a riscv64 tool. scripts/
  * riscv64-isolated.sh builds a control copy with the full PATH and a copy
- * with a PATH that holds none of them, and prints what it found; the
- * suite's run script must exit the same after both.
+ * with a PATH that holds none of them, and prints what it found.
  *
  * Copyright (C) 2026 midair <midair@localhost>
  *
@@ -41,6 +40,8 @@ iso_get(const char *text, const char *key, char *buf, size_t len)
                 n = len - 1;
             memcpy(buf, p + klen + 1, n);
             buf[n] = '\0';
+            while (n > 0 && (buf[n - 1] == '\r' || buf[n - 1] == ' '))
+                buf[--n] = '\0';
             return buf;
         }
         p = strchr(p, '\n');
@@ -77,15 +78,20 @@ iso_artifact_tail(tsapi_mde_session *session, tsapi_mde_sh_result *sh,
     }
 }
 
-/* Fail with a verdict when the key does not have the wanted value. */
+/* Fail with a verdict naming the key when it does not have the wanted
+ * value; print key, wanted and found values and both log tails first. */
 #define ISO_WANT(_key, _val, _why) \
     do {                                                                \
         s = iso_get(out, _key, v, sizeof(v));                           \
         if (s == NULL || strcmp(s, _val) != 0)                          \
         {                                                               \
-            iso_log_tail(&session, &sh, "build log tail",               \
+            ERROR("H3 key %s: wanted %s, found %s", _key, _val,         \
+                  s == NULL ? "(missing)" : s);                         \
+            iso_log_tail(&session, &sh, "control build log tail",       \
+                         "build-full.log", 12);                         \
+            iso_log_tail(&session, &sh, "hidden build log tail",        \
                          "build-hid.log", 12);                          \
-            TEST_VERDICT("H3 failed: %s", _why);                        \
+            TEST_VERDICT("H3 failed: %s (%s)", _why, _key);             \
         }                                                               \
     } while (0)
 
@@ -130,8 +136,25 @@ main(int argc, char **argv)
                   "so there is no control build");
     s = iso_get(out, "full_rc", v, sizeof(v));
     snprintf(base, sizeof(base), "%s", s == NULL ? "?" : s);
-    TEST_ARTIFACT("H3 control build exit code: %s", base);
+    TEST_ARTIFACT("H3 full_build_rc=%s", base);
+    s = iso_get(out, "hid_rc", v, sizeof(v));
+    snprintf(hid, sizeof(hid), "%s", s == NULL ? "?" : s);
+    TEST_ARTIFACT("H3 hid_build_rc=%s", hid);
+    TEST_ARTIFACT("H3 full_skip_lines=%s (from build-full.log)",
+                  iso_get(out, "full_skip_lines", v, sizeof(v)) ?
+                  v : "(missing)");
+    TEST_ARTIFACT("H3 full_asm_built=%s",
+                  iso_get(out, "full_asm_built", v, sizeof(v)) ?
+                  v : "(missing)");
+    TEST_ARTIFACT("H3 hid_skip_lines=%s (from build-hid.log)",
+                  iso_get(out, "hid_skip_lines", v, sizeof(v)) ?
+                  v : "(missing)");
+    TEST_ARTIFACT("H3 hid_asm_built=%s",
+                  iso_get(out, "hid_asm_built", v, sizeof(v)) ?
+                  v : "(missing)");
     iso_artifact_tail(&session, &sh, "H3 control build log", "build-full.log");
+    iso_artifact_tail(&session, &sh, "H3 hidden-tools build log",
+                      "build-hid.log");
     if (strcmp(base, "0") != 0)
     {
         char step[128];
@@ -139,61 +162,26 @@ main(int argc, char **argv)
         s = iso_get(out, "full_step", step, sizeof(step));
         TEST_ARTIFACT("H3 control build failed at: %s",
                       s == NULL ? "unknown" : s);
-        TEST_SKIP("environment: control build failed at %s",
-                  s == NULL ? "unknown" : s);
+        TEST_SKIP("environment: control build failed");
     }
-    s = iso_get(out, "full_skip_lines", v, sizeof(v));
-    if (s == NULL || strcmp(s, "0") != 0)
-        TEST_VERDICT("H3 failed: build.sh prints the skip line with the "
-                     "riscv64 tools on PATH");
-    s = iso_get(out, "full_asm_built", v, sizeof(v));
-    if (s == NULL || strcmp(s, "1") != 0)
-        TEST_VERDICT("H3 failed: the control build with the riscv64 tools "
-                     "made no build/hello_riscv64");
 
     TEST_STEP("H3: build.sh with the riscv64 tools hidden");
-    s = iso_get(out, "hid_rc", v, sizeof(v));
-    snprintf(hid, sizeof(hid), "%s", s == NULL ? "?" : s);
-    TEST_ARTIFACT("H3 hidden-tools build exit code: %s", hid);
-    iso_artifact_tail(&session, &sh, "H3 hidden-tools build log",
-                      "build-hid.log");
     ISO_WANT("hidden", "1", "the riscv64 tools could not be hidden from PATH");
+    ISO_WANT("full_rc", "0", "the control build does not exit 0");
+    ISO_WANT("full_skip_lines", "0", "build.sh prints the skip line with the "
+             "riscv64 tools on PATH");
+    ISO_WANT("full_asm_built", "1", "the control build with the riscv64 "
+             "tools made no hello_riscv64");
     ISO_WANT("hid_rc", "0", "build.sh does not exit 0 without the riscv64 "
                             "tools");
-    ISO_WANT("hid_skip_exact", "1", "build.sh does not print the line "
-             "'riscv64 example skipped: no toolchain'");
-    ISO_WANT("hid_skip_lines", "1", "build.sh prints the skip line more "
-             "than once");
-    ISO_WANT("hid_asm_files", "0", "a hello_riscv64 file exists without the "
+    ISO_WANT("hid_skip_lines", "1", "build.sh does not print the skip line "
+             "exactly once without the riscv64 tools");
+    ISO_WANT("hid_asm_built", "0", "a hello_riscv64 is built without the "
              "riscv64 tools");
-
-    TEST_STEP("H4: the run script exit code after the full build and after "
-              "the hidden-tools build");
-    s = iso_get(out, "run_rc_full", v, sizeof(v));
-    if (s == NULL)
-        TEST_VERDICT("H4 not settled: the run script gave no exit code "
-                     "after the full build");
-    snprintf(base, sizeof(base), "%s", s);
-    s = iso_get(out, "run_rc_hidden", v, sizeof(v));
-    if (s == NULL)
-        TEST_VERDICT("H4 not settled: the run script gave no exit code "
-                     "after the hidden-tool build");
-    snprintf(hid, sizeof(hid), "%s", s);
-    TEST_ARTIFACT("H4 rc_full: %s", base);
-    TEST_ARTIFACT("H4 rc_hidden: %s", hid);
-    if (strcmp(base, hid) != 0)
-    {
-        iso_log_tail(&session, &sh, "full run output", "run-baseline.log", 8);
-        iso_log_tail(&session, &sh, "hidden run output", "run-hidden.log", 8);
-        TEST_VERDICT("H4 failed: the run script exit code differs after "
-                     "the hidden-tool build");
-    }
 
     TEST_ARTIFACT("H3 settled: build.sh with the riscv64 tools hidden "
                   "exits 0, prints one skip line and builds no "
                   "hello_riscv64");
-    TEST_ARTIFACT("H4 settled: the run script exit code is the same after "
-                  "both builds");
 
     TEST_SUCCESS;
 

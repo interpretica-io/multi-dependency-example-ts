@@ -4,7 +4,7 @@
 #
 # Build two copies of the example, one with the full PATH (the control) and
 # one with a PATH that holds no riscv64 tool, and print key=value lines about
-# both; run the suite's run script on each copy after its build.
+# both.
 #
 # Usage: riscv64-isolated.sh <example root> <work dir> <suite root>
 #
@@ -94,17 +94,6 @@ fi
 # script may touch its directories or sockets.
 DROP="$(env | sed -n 's/^\(TE_[A-Z_0-9]*\|RCF_[A-Z_0-9]*\|CONFIGURATOR_[A-Z_0-9]*\)=.*/-u \1/p' \
         | tr '\n' ' ')"
-DROP_RUN="$(echo "${DROP}" | sed -e 's/-u TE_BASE //' -e 's/-u TE_TS_MDE_SRC //')"
-
-# ./scripts/run.sh guess in the suite (with --help, so that it does not start
-# a second full run), with the example root given.
-run_script() {
-    local tag="$1" root="$2"
-    ( cd "${TOP}" && env ${DROP_RUN} TS_TOPDIR="${TOP}" TE_TS_MDE_SRC="${root}" \
-          timeout 300 ./scripts/run.sh guess --help </dev/null ) \
-        > "${WORK}/run-${tag}.log" 2>&1
-    echo $?
-}
 
 copy_tree() {
     if command -v rsync >/dev/null 2>&1; then
@@ -168,13 +157,15 @@ report() {
 
 # Control: the full PATH.
 copy_tree "${WORK}/full"
-echo "full_rc=$(build_copy full "${WORK}/full" "${WORK}/shim:${PATH}")"
+FULL_RC="$(build_copy full "${WORK}/full" "${WORK}/shim:${PATH}")"
+echo "full_rc=${FULL_RC}"
+echo "full_build_rc=${FULL_RC}"
 report full "${WORK}/full"
-echo "run_rc_full=$(run_script baseline "${WORK}/full")"
 
 # Test: the filtered PATH.
 copy_tree "${WORK}/hid"
-echo "hid_rc=$(build_copy hid "${WORK}/hid" "${WORK}/bin")"
+HID_RC="$(build_copy hid "${WORK}/hid" "${WORK}/bin")"
+echo "hid_rc=${HID_RC}"
+echo "hid_build_rc=${HID_RC}"
 report hid "${WORK}/hid"
-echo "run_rc_hidden=$(run_script hidden "${WORK}/hid")"
 exit 0

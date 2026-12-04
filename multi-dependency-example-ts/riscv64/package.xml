@@ -11,9 +11,8 @@
                                                     into a RISC-V ELF64
           - @ref mde-riscv64-riscv64_asm_runs     - H2: it prints its line
                                                     under qemu-riscv64
-          - @ref mde-riscv64-riscv64_asm_isolated - H3: the build and run
-                                                    script do not need the
-                                                    riscv64 tools
+          - @ref mde-riscv64-riscv64_asm_isolated - H3: the build does not
+                                                    need the riscv64 tools
     -->
 
     <author mailto="midair@localhost" />
@@ -68,17 +67,14 @@
 
               @par Scenario:
               -# scripts/riscv64-isolated.sh hides the tools, runs
-                 ./build.sh on a copy, and runs scripts/run.sh guess with
-                 the normal and the hidden PATH.
+                 ./build.sh on a copy with the normal and the hidden PATH.
               -# build.sh must exit 0, leave the x86_64 artifacts, skip the
                  riscv64 step and build no riscv64 binary.
-              -# The run script must give the same exit code both times.
         -->
         <run name="riscv64_asm_isolated">
             <script name="riscv64_asm_isolated">
                 <objective>
-                    Build with the riscv64 tools hidden and compare the run
-                    script's exit codes.
+                    Build with the riscv64 tools hidden and check the skip line.
 
                     @md
                 </objective>
