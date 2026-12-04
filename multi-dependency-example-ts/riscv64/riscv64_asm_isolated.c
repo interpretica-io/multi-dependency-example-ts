@@ -15,6 +15,7 @@
 
 #include "te_config.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -49,6 +50,28 @@ iso_get(const char *text, const char *key, char *buf, size_t len)
     return NULL;
 }
 
+/* Short tail of a file in the work directory into the log. */
+static void
+iso_log_tail(tsapi_mde_session *session, tsapi_mde_sh_result *sh,
+             const char *what, const char *file, unsigned int lines)
+{
+    if (tsapi_mde_sh(session, 30000, sh, "tail -n %u /tmp/mde-riscv64-iso/%s "
+                     "2>&1", lines, file) == 0)
+        RING("%s: %s", what, rv_tail(te_string_value(&sh->out), 1500));
+}
+
+/* Fail with a verdict when the key does not have the wanted value. */
+#define ISO_WANT(_key, _val, _why) \
+    do {                                                                \
+        s = iso_get(out, _key, v, sizeof(v));                           \
+        if (s == NULL || strcmp(s, _val) != 0)                          \
+        {                                                               \
+            iso_log_tail(&session, &sh, "build log tail",               \
+                         "build-hid.log", 12);                          \
+            TEST_VERDICT("H3 failed: %s", _why);                        \
+        }                                                               \
+    } while (0)
+
 int
 main(int argc, char **argv)
 {
@@ -57,30 +80,12 @@ main(int argc, char **argv)
     tsapi_mde_dut       dut;
     tsapi_mde_sh_result sh = TSAPI_MDE_SH_RESULT_INIT;
     const char         *top = getenv("TS_TOPDIR");
+    const char         *out;
     char                v[64];
+    char                base[16];
+    char                hid[16];
+    char                main_rc[16];
     const char         *s;
-    unsigned int        i;
-    static const char  *keys[] = {
-        "hidden", "build_rc", "cpp_demo", "rust_demo", "gateway_rs",
-        "service_go", "asm_built", "skip_line", "run_rc_before",
-        "run_rc_after",
-    };
-    /* Expected value of each key, in the same order. */
-    static const char  *want[] = {
-        "1", "0", "1", "1", "1", "1", "0", "1", NULL, NULL,
-    };
-    static const char  *what[] = {
-        "the riscv64 tools could not be hidden from PATH",
-        "build.sh does not exit 0 without the riscv64 tools",
-        "build.sh left no dist/bin/cpp-demo",
-        "build.sh left no dist/bin/rust-demo",
-        "build.sh left no dist/bin/gateway-rs",
-        "build.sh left no dist/bin/service-go",
-        "a riscv64 binary appeared without the tools",
-        "build.sh does not say the riscv64 step was skipped",
-        NULL, NULL,
-    };
-    char                after[16];
 
     TEST_START;
 
@@ -91,53 +96,102 @@ main(int argc, char **argv)
     if (top == NULL || top[0] == '\0')
         TEST_FAIL("TS_TOPDIR is not set");
 
-    TEST_STEP("Build a copy with the riscv64 tools hidden, run the suite "
-              "script before and after");
-    CHECK_RC(tsapi_mde_sh(&session, 3000000, &sh,
+    TEST_STEP("Build a copy with the full PATH and a copy without the "
+              "riscv64 tools; run the suite script on each");
+    CHECK_RC(tsapi_mde_sh(&session, 4500000, &sh,
                           "bash '%s/scripts/riscv64-isolated.sh' '%s' "
                           "/tmp/mde-riscv64-iso '%s'",
                           top, dut.root, top));
-    RING("script output: %s", rv_tail(te_string_value(&sh.out), 1500));
     if (!sh.started)
         TEST_FAIL("Cannot start the isolation script");
+    out = te_string_value(&sh.out);
+    RING("script output: %s", rv_tail(out, 1500));
 
-    TEST_STEP("Check what the script found");
-    for (i = 0; i < 8; i++)
+    TEST_STEP("Control: the full PATH build must pass step 1 and not skip");
+    s = iso_get(out, "real_tools", v, sizeof(v));
+    if (s == NULL || strcmp(s, "1") != 0)
+        TEST_VERDICT("H3 not settled: riscv64-linux-gnu-as and "
+                     "riscv64-linux-gnu-ld are missing on the host");
+    s = iso_get(out, "full_pyh", v, sizeof(v));
+    if ((s != NULL && strcmp(s, "1") == 0) ||
+        (iso_get(out, "full_step1", v, sizeof(v)) != NULL &&
+         strcmp(v, "0") == 0))
     {
-        s = iso_get(te_string_value(&sh.out), keys[i], v, sizeof(v));
-        if (s == NULL || strcmp(s, want[i]) != 0)
-        {
-            CHECK_RC(tsapi_mde_sh(&session, 30000, &sh,
-                                  "tail -n 12 /tmp/mde-riscv64-iso/build.log"
-                                  " 2>&1"));
-            RING("build log tail: %s", rv_tail(te_string_value(&sh.out),
-                                               1500));
-            TEST_VERDICT("H3 failed: %s", what[i]);
-        }
+        iso_log_tail(&session, &sh, "control build log tail",
+                     "build-full.log", 12);
+        TEST_ARTIFACT("H3 control log: /tmp/mde-riscv64-iso/build-full.log "
+                      "(step 1 of the full PATH build failed)");
+        TEST_SKIP("H3 not settled: the control build stops at step 1 "
+                  "(Python.h)");
     }
+    s = iso_get(out, "full_skip_lines", v, sizeof(v));
+    if (s == NULL || strcmp(s, "0") != 0)
+        TEST_VERDICT("H3 failed: build.sh prints the skip line with the "
+                     "riscv64 tools on PATH");
+    s = iso_get(out, "full_rc", v, sizeof(v));
+    if (s == NULL || strcmp(s, "0") != 0)
+    {
+        iso_log_tail(&session, &sh, "control build log tail",
+                     "build-full.log", 12);
+        TEST_VERDICT("H3 not settled: the control build does not exit 0");
+    }
+    s = iso_get(out, "full_asm_built", v, sizeof(v));
+    if (s == NULL || strcmp(s, "1") != 0)
+        TEST_VERDICT("H3 not settled: the control build made no "
+                     "build/hello_riscv64");
 
-    TEST_STEP("The run script must exit as before");
-    s = iso_get(te_string_value(&sh.out), "run_rc_before", v, sizeof(v));
+    TEST_STEP("H3: build.sh with the riscv64 tools hidden");
+    ISO_WANT("hidden", "1", "the riscv64 tools could not be hidden from PATH");
+    ISO_WANT("hid_rc", "0", "build.sh does not exit 0 without the riscv64 "
+                            "tools");
+    ISO_WANT("hid_step1", "1", "build.sh stops before step 1 ends without "
+                               "the riscv64 tools");
+    ISO_WANT("hid_cpp_demo", "1", "build.sh left no dist/bin/cpp-demo");
+    ISO_WANT("hid_rust_demo", "1", "build.sh left no dist/bin/rust-demo");
+    ISO_WANT("hid_gateway_rs", "1", "build.sh left no dist/bin/gateway-rs");
+    ISO_WANT("hid_service_go", "1", "build.sh left no dist/bin/service-go");
+    ISO_WANT("hid_skip_exact", "1", "build.sh does not print the line "
+             "'riscv64 example skipped: no toolchain'");
+    ISO_WANT("hid_skip_lines", "1", "build.sh prints the skip line more "
+             "than once");
+    ISO_WANT("hid_asm_built", "0", "build/hello_riscv64 exists without the "
+             "riscv64 tools");
+
+    TEST_STEP("H4: the run script exit code on the main tree and on the "
+              "two copies");
+    s = iso_get(out, "run_rc_main", v, sizeof(v));
+    snprintf(main_rc, sizeof(main_rc), "%s", s == NULL ? "?" : s);
+    iso_log_tail(&session, &sh, "run script on the main tree, stdout tail",
+                 "run-main.log", 15);
+    s = iso_get(out, "run_rc_baseline", v, sizeof(v));
     if (s == NULL)
-        TEST_VERDICT("H3 not settled: the run script gave no exit code");
-    strncpy(after, s, sizeof(after) - 1);
-    after[sizeof(after) - 1] = '\0';
-    s = iso_get(te_string_value(&sh.out), "run_rc_after", v, sizeof(v));
-    if (s == NULL || strcmp(s, after) != 0)
+        TEST_VERDICT("H4 not settled: the baseline run script gave no "
+                     "exit code");
+    snprintf(base, sizeof(base), "%s", s);
+    s = iso_get(out, "run_rc_hidden", v, sizeof(v));
+    if (s == NULL)
+        TEST_VERDICT("H4 not settled: the run script gave no exit code "
+                     "after the hidden-tool build");
+    snprintf(hid, sizeof(hid), "%s", s);
+    TEST_ARTIFACT("H4 run script exit code, main tree: %s", main_rc);
+    TEST_ARTIFACT("H4 run script exit code, baseline after full build: %s",
+                  base);
+    TEST_ARTIFACT("H4 run script exit code, after hidden-tool build: %s",
+                  hid);
+    if (strcmp(base, hid) != 0)
     {
-        CHECK_RC(tsapi_mde_sh(&session, 30000, &sh,
-                              "tail -n 6 /tmp/mde-riscv64-iso/run-before.log"
-                              " /tmp/mde-riscv64-iso/run-after.log 2>&1"));
-        RING("run script output: %s", rv_tail(te_string_value(&sh.out),
-                                              1500));
-        TEST_VERDICT("H3 failed: the run script exits differently "
-                     "without the riscv64 tools");
+        iso_log_tail(&session, &sh, "baseline run output",
+                     "run-baseline.log", 8);
+        iso_log_tail(&session, &sh, "hidden run output", "run-hidden.log", 8);
+        TEST_VERDICT("H4 failed: the run script exit code differs after "
+                     "the hidden-tool build");
     }
+    if (strcmp(base, "1") == 0)
+        TEST_ARTIFACT("H4: both exit codes are 1 (same before and after)");
 
-    TEST_ARTIFACT("H3 settled: the build and the run script do not need "
-                  "a riscv64 tool");
-    TEST_ARTIFACT("run script exit code (same with and without the "
-                  "tools): %s", after);
+    TEST_ARTIFACT("H3 settled: build.sh with the riscv64 tools hidden "
+                  "exits 0, prints one skip line and builds no "
+                  "hello_riscv64");
 
     TEST_SUCCESS;
 
