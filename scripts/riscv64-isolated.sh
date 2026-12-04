@@ -22,8 +22,11 @@ TOP="$3"
     exit 2
 }
 
+# The control build is kept next to the work directory so a later run can
+# reuse it (it is complete when its rc file exists).
+CTL="${WORK}-ctl"
 rm -rf "${WORK}"
-mkdir -p "${WORK}/bin" "${WORK}/shim" "${WORK}/full" "${WORK}/hid" || exit 2
+mkdir -p "${WORK}/bin" "${WORK}/shim" "${WORK}/hid" || exit 2
 REAL_CC="$(command -v gcc || command -v cc)"
 
 # Cache and home variables, set only when the agent has none.
@@ -114,15 +117,15 @@ esac
 # build_copy <tag> <dir> <PATH>: build.sh with a time limit, with the C#
 # stand-in when the first try fails for another reason than Python.h.
 build_copy() {
-    local tag="$1" dir="$2" bpath="$3" log="${WORK}/build-$1.log" rc
+    local tag="$1" dir="$2" bpath="$3" log="$4" rc
     : > "${log}"
     ( cd "${dir}" && env ${DROP} PATH="${bpath}" CPATH="${PYINC}" \
-          C_INCLUDE_PATH="${PYINC}" timeout 1200 ./build.sh ) >> "${log}" 2>&1
+          C_INCLUDE_PATH="${PYINC}" timeout 900 ./build.sh ) >> "${log}" 2>&1
     rc=$?
     if [ "${rc}" != 0 ] && ! grep -q 'Python.h' "${log}"; then
         ( cd "${dir}" && env ${DROP} PATH="${bpath}" CPATH="${PYINC}" \
               C_INCLUDE_PATH="${PYINC}" RING_SKIP_CSHARP=1 \
-              timeout 1200 ./build.sh ) >> "${log}" 2>&1
+              timeout 900 ./build.sh ) >> "${log}" 2>&1
         rc=$?
     fi
     echo "${rc}"
@@ -136,7 +139,7 @@ last_step() {
 }
 
 report() {
-    local tag="$1" dir="$2" log="${WORK}/build-$1.log"
+    local tag="$1" dir="$2" log="$3"
     for pair in cpp_demo:cpp-demo rust_demo:rust-demo gateway_rs:gateway-rs \
                 service_go:service-go; do
         if [ -x "${dir}/dist/bin/${pair#*:}" ]; then
@@ -155,17 +158,26 @@ report() {
     echo "${tag}_skip_exact=$(grep -cx 'riscv64 example skipped: no toolchain' "${log}")"
 }
 
-# Control: the full PATH.
-copy_tree "${WORK}/full"
-FULL_RC="$(build_copy full "${WORK}/full" "${WORK}/shim:${PATH}")"
+# Control: the full PATH, reused when an earlier run left it.
+if [ -f "${CTL}/rc" ] && [ -f "${CTL}/build-full.log" ]; then
+    FULL_RC="$(cat "${CTL}/rc")"
+    echo "full_reused=1"
+else
+    rm -rf "${CTL}"
+    mkdir -p "${CTL}/full" || exit 2
+    copy_tree "${CTL}/full"
+    FULL_RC="$(build_copy full "${CTL}/full" "${WORK}/shim:${PATH}" \
+               "${CTL}/build-full.log")"
+    echo "${FULL_RC}" > "${CTL}/rc"
+    echo "full_reused=0"
+fi
+cp "${CTL}/build-full.log" "${WORK}/build-full.log"
 echo "full_rc=${FULL_RC}"
-echo "full_build_rc=${FULL_RC}"
-report full "${WORK}/full"
+report full "${CTL}/full" "${CTL}/build-full.log"
 
 # Test: the filtered PATH.
 copy_tree "${WORK}/hid"
-HID_RC="$(build_copy hid "${WORK}/hid" "${WORK}/bin")"
+HID_RC="$(build_copy hid "${WORK}/hid" "${WORK}/bin" "${WORK}/build-hid.log")"
 echo "hid_rc=${HID_RC}"
-echo "hid_build_rc=${HID_RC}"
-report hid "${WORK}/hid"
+report hid "${WORK}/hid" "${WORK}/build-hid.log"
 exit 0
