@@ -124,8 +124,15 @@ main(int argc, char **argv)
     after[sizeof(after) - 1] = '\0';
     s = iso_get(te_string_value(&sh.out), "run_rc_after", v, sizeof(v));
     if (s == NULL || strcmp(s, after) != 0)
+    {
+        CHECK_RC(tsapi_mde_sh(&session, 30000, &sh,
+                              "tail -n 6 /tmp/mde-riscv64-iso/run-before.log"
+                              " /tmp/mde-riscv64-iso/run-after.log 2>&1"));
+        RING("run script output: %s", rv_tail(te_string_value(&sh.out),
+                                              1500));
         TEST_VERDICT("H3 failed: the run script exits differently "
                      "without the riscv64 tools");
+    }
 
     TEST_ARTIFACT("H3 settled: the build and the run script do not need "
                   "a riscv64 tool");

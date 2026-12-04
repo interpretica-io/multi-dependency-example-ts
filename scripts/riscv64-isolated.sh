@@ -54,11 +54,13 @@ HIDDEN="$(PATH="${WORK}/bin" command -v riscv64-linux-gnu-as \
 if [ -z "${HIDDEN}" ]; then echo "hidden=1"; else echo "hidden=0"; fi
 
 run_script() {
+    local tag="$1"
+    shift
     ( cd "${TOP}" && TS_TOPDIR="${TOP}" "$@" ./scripts/run.sh guess --help ) \
-        > /dev/null 2>&1
+        > "${WORK}/run-${tag}.log" 2>&1
     echo $?
 }
-echo "run_rc_before=$(run_script env)"
+echo "run_rc_before=$(run_script before env)"
 
 if command -v rsync >/dev/null 2>&1; then
     rsync -a --delete --exclude dist --exclude 'cpp/build' --exclude bin \
@@ -104,5 +106,5 @@ else
     echo "skip_line=0"
 fi
 
-echo "run_rc_after=$(run_script env "PATH=${WORK}/bin")"
+echo "run_rc_after=$(run_script after env "PATH=${WORK}/bin")"
 exit 0
