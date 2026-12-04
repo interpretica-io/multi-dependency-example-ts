@@ -61,9 +61,15 @@ echo "midair-setup: installing the toolchains and tools (base, exposure, ts)"
 # one at a time; only a node or npm that is gone fails the setup.
 ENSURE_FAILED=
 ENSURE_RC=0
-"${ENSURE}" "${ROOT}" base exposure ts soft || ENSURE_RC=$?
+ENSURE_LOG=/var/tmp/midair-ensure.log
+set +e
+"${ENSURE}" "${ROOT}" base exposure ts soft 2>&1 | tee "${ENSURE_LOG}" >&2
+ENSURE_RC="${PIPESTATUS[0]}"
+set -e
 if [ "${ENSURE_RC}" != 0 ]; then
     rc="${ENSURE_RC}"
+    echo "midair-setup: last lines of ${ENSURE_LOG}:" >&2
+    tail -n 15 "${ENSURE_LOG}" >&2
     echo "midair-setup: WARNING: ensure-web-deps.sh base exposure ts exited with status ${rc}, retrying each part" >&2
     for comp in base exposure ts; do
         "${ENSURE}" "${ROOT}" ${comp} soft ||

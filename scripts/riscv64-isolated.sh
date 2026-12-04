@@ -4,9 +4,15 @@
 #
 # Build two copies of the example, one with the full PATH (the control) and
 # one with a PATH that holds no riscv64 tool, and print key=value lines about
-# both; run the suite's run script on the main tree and on each copy.
+# both; run the suite's run script on each copy after its build.
 #
 # Usage: riscv64-isolated.sh <example root> <work dir> <suite root>
+#
+# The agent environment is inherited. The hidden build gets a PATH that is one
+# directory of symlinks to the executables of the normal PATH minus the
+# riscv64 tools. The variables the Go, Rust and .NET steps need for their
+# caches are set under the work directory only when the agent has not set
+# them.
 
 SRC="$1"
 WORK="$2"
@@ -16,9 +22,24 @@ TOP="$3"
     exit 2
 }
 
-REAL_CC="$(command -v gcc || command -v cc)"
 rm -rf "${WORK}"
 mkdir -p "${WORK}/bin" "${WORK}/shim" "${WORK}/full" "${WORK}/hid" || exit 2
+REAL_CC="$(command -v gcc || command -v cc)"
+
+# Cache and home variables, set only when the agent has none.
+if [ -z "${HOME:-}" ] || [ ! -d "${HOME}" ] || [ ! -w "${HOME}" ]; then
+    export HOME="${WORK}/home"
+fi
+mkdir -p "${HOME}" 2>/dev/null
+: "${GOCACHE:=${HOME}/gocache}"
+: "${GOPATH:=${HOME}/go}"
+: "${CARGO_HOME:=${HOME}/cargo}"
+: "${DOTNET_CLI_HOME:=${HOME}/dotnet}"
+: "${XDG_CACHE_HOME:=${HOME}/cache}"
+export GOCACHE GOPATH CARGO_HOME DOTNET_CLI_HOME XDG_CACHE_HOME
+export DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 DOTNET_NOLOGO=1
+mkdir -p "${GOCACHE}" "${GOPATH}" "${CARGO_HOME}" "${DOTNET_CLI_HOME}" \
+         "${XDG_CACHE_HOME}" 2>/dev/null
 
 # The PATH filter: one directory of symlinks to every executable of the real
 # PATH, except the riscv64 cross tools and the riscv64 emulators.
@@ -75,7 +96,8 @@ DROP="$(env | sed -n 's/^\(TE_[A-Z_0-9]*\|RCF_[A-Z_0-9]*\|CONFIGURATOR_[A-Z_0-9]
         | tr '\n' ' ')"
 DROP_RUN="$(echo "${DROP}" | sed -e 's/-u TE_BASE //' -e 's/-u TE_TS_MDE_SRC //')"
 
-# ./scripts/run.sh guess in the suite, with the example root given.
+# ./scripts/run.sh guess in the suite (with --help, so that it does not start
+# a second full run), with the example root given.
 run_script() {
     local tag="$1" root="$2"
     ( cd "${TOP}" && env ${DROP_RUN} TS_TOPDIR="${TOP}" TE_TS_MDE_SRC="${root}" \
@@ -117,6 +139,13 @@ build_copy() {
     echo "${rc}"
 }
 
+# The last "==> " stage line of a build log, for the failing step.
+last_step() {
+    local l
+    l="$(grep '^==> ' "$1" | tail -n 1 | sed 's/^==> //' | tr -c 'A-Za-z0-9[]/:. +\n-' '_')"
+    echo "${l:-before the first step}"
+}
+
 report() {
     local tag="$1" dir="$2" log="${WORK}/build-$1.log"
     for pair in cpp_demo:cpp-demo rust_demo:rust-demo gateway_rs:gateway-rs \
@@ -131,17 +160,17 @@ report() {
     grep -q 'Python.h' "${log}" && echo "${tag}_pyh=1" || echo "${tag}_pyh=0"
     [ -e "${dir}/src/asm/riscv64/build/hello_riscv64" ] \
         && echo "${tag}_asm_built=1" || echo "${tag}_asm_built=0"
+    echo "${tag}_step=$(last_step "${log}")"
+    echo "${tag}_asm_files=$(find "${dir}" -name hello_riscv64 -type f 2>/dev/null | wc -l)"
     echo "${tag}_skip_lines=$(grep -c 'riscv64 example skipped' "${log}")"
     echo "${tag}_skip_exact=$(grep -cx 'riscv64 example skipped: no toolchain' "${log}")"
 }
-
-echo "run_rc_main=$(run_script main "${SRC}")"
 
 # Control: the full PATH.
 copy_tree "${WORK}/full"
 echo "full_rc=$(build_copy full "${WORK}/full" "${WORK}/shim:${PATH}")"
 report full "${WORK}/full"
-echo "run_rc_baseline=$(run_script baseline "${WORK}/full")"
+echo "run_rc_full=$(run_script baseline "${WORK}/full")"
 
 # Test: the filtered PATH.
 copy_tree "${WORK}/hid"
