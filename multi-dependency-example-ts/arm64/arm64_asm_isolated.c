@@ -1,9 +1,10 @@
 /** @file
  * @brief arm64 Group
  *
- * Settles H3: the arm64 example runs through its run script with the live
- * run's TE variables unset and a time limit of 60 seconds; the script must
- * exit 0 and not time out. scripts/arm64-isolated.sh does the nested run
+ * Settles H3: the project's own arm64 run script (src/arm64/run.sh) runs
+ * with the live run's TE variables unset and a time limit of 60 seconds; it
+ * must exit 0 in time and print the line the source writes. The test fails
+ * when the script is absent. scripts/arm64-isolated.sh does the nested run
  * and prints key=value lines into a file.
  *
  * Copyright (C) 2026 midair <midair@localhost>
@@ -63,20 +64,28 @@ main(int argc, char **argv)
 {
     tsapi_mde_session   session;
     bool                session_up = false;
-    tsapi_mde_dut       dut;
+    const char         *root = NULL;
     tsapi_mde_sh_result sh = TSAPI_MDE_SH_RESULT_INIT;
     te_string           src = TE_STRING_INIT;
+    te_string           checked = TE_STRING_INIT;
+    te_string           script = TE_STRING_INIT;
+    char                expect[256];
     const char         *top = getenv("TS_TOPDIR");
     char                rc_s[16], timed[16], line[128], leaked[16];
 
     TEST_START;
 
-    memset(&dut, 0, sizeof(dut));
-
     TEST_STEP("Locate the example under test");
-    TSAPI_MDE_OPEN_OR_SKIP(session, "a64_isolated", dut, session_up);
+    A64_ROOT_OR_FAIL(root, "H3");
+    CHECK_RC(tsapi_mde_session_init(&session, "a64_isolated"));
+    session_up = true;
     if (top == NULL || top[0] == '\0')
         TEST_FAIL("TS_TOPDIR is not set");
+
+    te_string_append(&script, "%s/" A64_RUN_SCRIPT, root);
+    if (!tsapi_mde_exists(&session, script.ptr))
+        TEST_VERDICT("H3 failed: the arm64 run script is absent: %s",
+                     script.ptr);
 
     TEST_STEP("Check the emulator and the cross tools");
     if (!tsapi_mde_have(&session, "aarch64-linux-gnu-as") ||
@@ -84,16 +93,17 @@ main(int argc, char **argv)
         !(tsapi_mde_have(&session, "qemu-aarch64") ||
           tsapi_mde_have(&session, "qemu-aarch64-static")))
         TEST_SKIP("H3: no aarch64 cross tools or qemu-aarch64 on the agent");
-    if (!a64_source(&session, dut.root, &src))
-        TEST_VERDICT("H3 failed: no arm64 assembly source in the project "
-                     "or in the suite");
+    if (!a64_source(&session, root, &src, &checked))
+        TEST_VERDICT(A64_MISSING " (H3): %s", checked.ptr);
+    if (!a64_expected(&session, src.ptr, expect, sizeof(expect)))
+        TEST_VERDICT("H3 failed: no .ascii or .asciz string in the source");
 
-    TEST_STEP("Run the example through its run script, isolated");
-    CHECK_RC(tsapi_mde_sh(&session, 120000, &sh,
+    TEST_STEP("Run the project's run script, isolated");
+    CHECK_RC(tsapi_mde_sh(&session, 240000, &sh,
                           "bash '%s/scripts/arm64-isolated.sh' '%s' "
-                          A64_ISO_WORK " '%s' > " A64_ISO_OUT
+                          A64_ISO_WORK " > " A64_ISO_OUT
                           " 2>/dev/null; echo script_exit=$?",
-                          top, src.ptr, top));
+                          top, script.ptr));
     if (!sh.started)
         TEST_FAIL("Cannot start the isolation script");
 
@@ -112,10 +122,11 @@ main(int argc, char **argv)
     if (strcmp(rc_s, "0") != 0)
         TEST_VERDICT("H3 failed: the run script does not exit 0 with the "
                      "TE variables unset");
-    if (strcmp(line, A64_EXPECT) != 0)
+    if (strcmp(line, expect) != 0)
         TEST_VERDICT("H3 failed: the isolated run printed the wrong line");
 
-    TEST_ARTIFACT("H3 settled: run_rc=%s timed_out=%s run_line=%s "
+    TEST_ARTIFACT("H3 run script: %s", script.ptr);
+    TEST_ARTIFACT("H3 found: run_rc=%s timed_out=%s run_line=%s "
                   "leaked_te_variables=%s", rc_s, timed, line, leaked);
 
     TEST_SUCCESS;
@@ -131,8 +142,9 @@ cleanup:
         tsapi_mde_sh_result_free(&rm);
     }
     te_string_free(&src);
+    te_string_free(&checked);
+    te_string_free(&script);
     tsapi_mde_sh_result_free(&sh);
-    tsapi_mde_dut_free(&dut);
     if (session_up)
         tsapi_mde_session_fini(&session);
 

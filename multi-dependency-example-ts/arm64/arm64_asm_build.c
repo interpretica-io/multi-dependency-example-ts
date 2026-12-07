@@ -1,7 +1,7 @@
 /** @file
  * @brief arm64 Group
  *
- * Settles H1: the arm64 example assembles and links with
+ * Settles H1: the project's src/arm64 source assembles and links with
  * aarch64-linux-gnu-as and -ld into an ELF whose e_machine is 0xB7. The
  * control feeds an x86_64 ELF (/bin/true) to the same check, which must
  * reject it.
@@ -28,26 +28,25 @@ main(int argc, char **argv)
 {
     tsapi_mde_session   session;
     bool                session_up = false;
-    tsapi_mde_dut       dut;
+    const char         *root = NULL;
     tsapi_mde_sh_result sh = TSAPI_MDE_SH_RESULT_INIT;
     te_string           src = TE_STRING_INIT;
+    te_string           checked = TE_STRING_INIT;
     unsigned int        machine = 0;
 
     TEST_START;
 
-    memset(&dut, 0, sizeof(dut));
-
     TEST_STEP("Locate the example under test");
-    TSAPI_MDE_OPEN_OR_SKIP(session, "a64_build", dut, session_up);
+    A64_ROOT_OR_FAIL(root, "H1");
+    CHECK_RC(tsapi_mde_session_init(&session, "a64_build"));
+    session_up = true;
 
     TEST_STEP("Check the cross tools");
     if (!tsapi_mde_have(&session, "aarch64-linux-gnu-as") ||
         !tsapi_mde_have(&session, "aarch64-linux-gnu-ld"))
         TEST_SKIP("H1: no aarch64-linux-gnu-as or -ld on the agent");
-    if (!a64_source(&session, dut.root, &src))
-        TEST_VERDICT("H1 failed: no arm64 assembly source in the project "
-                     "or in the suite");
-    RING("source: %s", src.ptr);
+    if (!a64_source(&session, root, &src, &checked))
+        TEST_VERDICT(A64_MISSING " (H1): %s", checked.ptr);
 
     TEST_STEP("Assemble and link");
     CHECK_RC(tsapi_mde_sh(&session, 120000, &sh,
@@ -77,8 +76,9 @@ main(int argc, char **argv)
     if (a64_is_aarch64(&session, "/bin/true"))
         TEST_VERDICT("H1 check is blind: an x86_64 ELF passes as AArch64");
 
-    TEST_ARTIFACT("H1 settled: the arm64 example links to an ELF with "
-                  "e_machine 0xB7; the x86_64 control is rejected");
+    TEST_ARTIFACT("H1 source: %s", src.ptr);
+    TEST_ARTIFACT("H1 found: the project's arm64 source links to an ELF "
+                  "with e_machine 0xB7; the x86_64 control is rejected");
 
     TEST_SUCCESS;
 
@@ -92,8 +92,8 @@ cleanup:
         tsapi_mde_sh_result_free(&rm);
     }
     te_string_free(&src);
+    te_string_free(&checked);
     tsapi_mde_sh_result_free(&sh);
-    tsapi_mde_dut_free(&dut);
     if (session_up)
         tsapi_mde_session_fini(&session);
 
