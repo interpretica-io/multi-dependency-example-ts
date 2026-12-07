@@ -63,7 +63,7 @@ ENSURE_FAILED=
 ENSURE_RC=0
 ENSURE_LOG=/var/tmp/midair-ensure.log
 set +e
-"${ENSURE}" "${ROOT}" base exposure ts soft 2>&1 | tee "${ENSURE_LOG}" >&2
+bash "${ENSURE}" "${ROOT}" base exposure ts soft 2>&1 | tee "${ENSURE_LOG}" >&2
 ENSURE_RC="${PIPESTATUS[0]}"
 set -e
 if [ "${ENSURE_RC}" != 0 ]; then
@@ -72,7 +72,7 @@ if [ "${ENSURE_RC}" != 0 ]; then
     tail -n 15 "${ENSURE_LOG}" >&2
     echo "midair-setup: WARNING: ensure-web-deps.sh base exposure ts exited with status ${rc}, retrying each part" >&2
     for comp in base exposure ts; do
-        "${ENSURE}" "${ROOT}" ${comp} soft ||
+        bash "${ENSURE}" "${ROOT}" ${comp} soft ||
             ENSURE_FAILED="${ENSURE_FAILED} ${comp}"
     done
 fi
@@ -218,6 +218,24 @@ done
 command -v qemu-riscv64 >/dev/null 2>&1 || command -v qemu-riscv64-static >/dev/null 2>&1 ||
     fail "qemu-riscv64 is missing after the install"
 echo "midair-setup: riscv64 tools present"
+
+# The arm64 assembler, linker and the user-mode emulator the arm64 tests use.
+A64_PKGS=
+command -v aarch64-linux-gnu-as >/dev/null 2>&1 || A64_PKGS="${A64_PKGS} binutils-aarch64-linux-gnu"
+command -v aarch64-linux-gnu-ld >/dev/null 2>&1 || A64_PKGS="${A64_PKGS} binutils-aarch64-linux-gnu"
+command -v qemu-aarch64 >/dev/null 2>&1 || command -v qemu-aarch64-static >/dev/null 2>&1 || A64_PKGS="${A64_PKGS} qemu-user"
+if [ -n "${A64_PKGS}" ]; then
+    echo "midair-setup: installing${A64_PKGS} for the arm64 tests"
+    ${SUDO} apt-get update >&2 || fail "apt-get update failed"
+    ${SUDO} apt-get install -y $(echo ${A64_PKGS} | tr ' ' '\n' | sort -u) >&2 ||
+        fail "apt-get install${A64_PKGS} failed"
+fi
+for c in aarch64-linux-gnu-as aarch64-linux-gnu-ld; do
+    command -v "$c" >/dev/null 2>&1 || fail "$c is missing after the install"
+done
+command -v qemu-aarch64 >/dev/null 2>&1 || command -v qemu-aarch64-static >/dev/null 2>&1 ||
+    fail "qemu-aarch64 is missing after the install"
+echo "midair-setup: arm64 tools present"
 
 # cmp, pkill and timeout are used by the ts_example tests.
 for c in cmp pkill timeout; do

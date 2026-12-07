@@ -1674,6 +1674,25 @@
           </test>
         </iter>
       </test>
+      <test name="arm64" type="package">
+        <objective/>
+        <notes/>
+        <iter result="PASSED">
+          <notes/>
+          <test name="arm64_asm_build" type="script">
+            <objective/>
+            <notes/>
+          </test>
+          <test name="arm64_asm_run" type="script">
+            <objective/>
+            <notes/>
+          </test>
+          <test name="arm64_asm_isolated" type="script">
+            <objective/>
+            <notes/>
+          </test>
+        </iter>
+      </test>
       <test name="fs" type="package">
         <objective/>
         <notes/>

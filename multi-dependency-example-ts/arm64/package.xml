@@ -1,0 +1,37 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>arm64 assembly example tests</description>
+
+    <!-- @page mde-arm64 arm64 Assembly Tests
+          @objective Check the arm64 assembly example: it builds to an
+                     AArch64 ELF, runs under emulation and runs isolated.
+
+          @par Test Groups:
+          - @ref mde-arm64-arm64_asm_build    - H1: the example links into
+                                                an AArch64 ELF
+          - @ref mde-arm64-arm64_asm_run      - H2: it prints its line
+                                                under qemu-aarch64
+          - @ref mde-arm64-arm64_asm_isolated - H3: it runs with a clean
+                                                environment and a time limit
+    -->
+
+    <author mailto="midair@localhost" />
+
+    <session track_conf="silent">
+        <run name="arm64_asm_build">
+            <script name="arm64_asm_build">
+                <objective>Assemble and link the arm64 example and check e_machine.</objective>
+            </script>
+        </run>
+        <run name="arm64_asm_run">
+            <script name="arm64_asm_run">
+                <objective>Run the arm64 example under qemu-aarch64.</objective>
+            </script>
+        </run>
+        <run name="arm64_asm_isolated">
+            <script name="arm64_asm_isolated">
+                <objective>Run the arm64 example through its run script, isolated, with a time limit.</objective>
+            </script>
+        </run>
+    </session>
+</package>

@@ -127,6 +127,10 @@ package_dir = join_paths(mydir, 'riscv64')
 package_tests_c = []
 subdir('riscv64')
 
+package_dir = join_paths(mydir, 'arm64')
+package_tests_c = []
+subdir('arm64')
+
 package_dir = join_paths(mydir, 'fs')
 package_tests_c = []
 subdir('fs')

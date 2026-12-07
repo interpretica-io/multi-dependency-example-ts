@@ -135,6 +135,13 @@
             <package name="riscv64" />
         </run>
 
+        <!-- @page mde-arm64 arm64 Assembly Tests
+              @objective The arm64 assembly example: ELF header, emulated run, isolated run.
+        -->
+        <run>
+            <package name="arm64" />
+        </run>
+
 
         <!-- @page mde-fs Filesystem Tests
               @objective The example tree on disk: permissions, secrets, integrity (tsf-fs).
