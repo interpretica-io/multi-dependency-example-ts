@@ -36,6 +36,8 @@
 - set:
     - oid: "/agent:Agt_A/rpcprovider:"
       value: "${TA_RPCPROVIDER}"
+    - oid: "/agent:Delta/rpcprovider:"
+      value: "${TA_RPCPROVIDER}"
 
 - register:
     - oid: "/local/conf"

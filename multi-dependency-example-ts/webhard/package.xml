@@ -1,0 +1,90 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>Web tier hardening tests</description>
+
+    <!-- @page mde-webhard Web Hardening Tests
+          @objective Attack the gateway and service-go from the Delta agent
+                     with raw sockets and check they hold (hypotheses H1-H4).
+
+          @par Test Groups:
+          - web_gateway_oversized_line   - H1, a 1 MiB request line
+          - web_gateway_idle_connections - H1, 200 silent connections
+          - web_hops_cap                 - H2, hops=2000000000 and -1
+          - web_go_slow_body             - H3, a body that stalls
+          - web_valid_request_control    - H4, runs after each of the above
+
+          @par Notes:
+          - The ports come from the suite's contract table, the services
+            are started as jobs on the Delta agent.
+          - Each test carries a known-bad control that must fail its check.
+    -->
+
+    <author mailto="midair@localhost" />
+
+    <session track_conf="silent">
+        <prologue>
+            <script name="prologue">
+                <objective>Open a session on the Delta agent.</objective>
+            </script>
+        </prologue>
+
+        <epilogue>
+            <script name="epilogue">
+                <objective>Finalize the web hardening group.</objective>
+            </script>
+        </epilogue>
+
+        <run name="web_gateway_oversized_line">
+            <script name="web_gateway_oversized_line">
+                <objective>Send a 1 MiB request line without a newline to the gateway (H1).</objective>
+            </script>
+        </run>
+
+        <run>
+            <script name="web_valid_request_control">
+                <objective>A valid request still gets a normal answer (H4).</objective>
+            </script>
+            <arg name="after"><value>oversized_line</value></arg>
+        </run>
+
+        <run name="web_gateway_idle_connections">
+            <script name="web_gateway_idle_connections">
+                <objective>Hold 200 silent connections open on the gateway (H1).</objective>
+            </script>
+        </run>
+
+        <run>
+            <script name="web_valid_request_control">
+                <objective>A valid request still gets a normal answer (H4).</objective>
+            </script>
+            <arg name="after"><value>idle_connections</value></arg>
+        </run>
+
+        <run name="web_hops_cap">
+            <script name="web_hops_cap">
+                <objective>Send hops=2000000000 and hops=-1 to the gateway and service-go (H2).</objective>
+            </script>
+        </run>
+
+        <run>
+            <script name="web_valid_request_control">
+                <objective>A valid request still gets a normal answer (H4).</objective>
+            </script>
+            <arg name="after"><value>hops_cap</value></arg>
+        </run>
+
+        <run name="web_go_slow_body">
+            <script name="web_go_slow_body">
+                <objective>Stall a request body on service-go (H3).</objective>
+            </script>
+        </run>
+
+        <run>
+            <script name="web_valid_request_control">
+                <objective>A valid request still gets a normal answer (H4).</objective>
+            </script>
+            <arg name="after"><value>slow_body</value></arg>
+        </run>
+
+    </session>
+</package>

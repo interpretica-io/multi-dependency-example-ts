@@ -107,6 +107,10 @@ package_dir = join_paths(mydir, 'web')
 package_tests_c = []
 subdir('web')
 
+package_dir = join_paths(mydir, 'webhard')
+package_tests_c = []
+subdir('webhard')
+
 package_dir = join_paths(mydir, 'webdeps')
 package_tests_c = []
 subdir('webdeps')

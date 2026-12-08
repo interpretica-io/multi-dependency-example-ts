@@ -26,10 +26,18 @@
 te_errno
 tsapi_mde_session_init(tsapi_mde_session *session, const char *name)
 {
+    return tsapi_mde_session_init_ta(session, TSAPI_MDE_TA, name);
+}
+
+/* See description in tsapi_mde.h */
+te_errno
+tsapi_mde_session_init_ta(tsapi_mde_session *session, const char *ta,
+                          const char *name)
+{
     te_errno rc;
 
     memset(session, 0, sizeof(*session));
-    session->ta = TSAPI_MDE_TA;
+    session->ta = ta;
 
     rc = rcf_rpc_server_create(session->ta, name, &session->pco);
     if (rc != 0)

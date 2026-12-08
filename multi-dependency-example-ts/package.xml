@@ -99,6 +99,14 @@
             <package name="web" />
         </run>
 
+        <!-- @page mde-webhard Web Hardening Tests
+              @objective Raw-socket attacks on the gateway and service-go
+                         from the Delta agent (hypotheses H1-H4).
+        -->
+        <run>
+            <package name="webhard" />
+        </run>
+
         <!-- @page mde-webdeps Web Dependency Tests
               @objective Hypotheses H1-H5 about the web services, plus a
                          security check and one smoke test per language.

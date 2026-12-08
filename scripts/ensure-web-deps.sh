@@ -34,6 +34,13 @@ soft_die() {
     die "$@"
 }
 
+# Only the build component reads the example; for the others a missing root
+# is no reason to stop, and the tool installs below are warnings (soft) so
+# that the caller can name what is still missing.
+if ! want build ; then
+    COMPONENTS="${COMPONENTS} soft"
+    [ -n "${ROOT}" ] && [ -d "${ROOT}" ] || ROOT="/tmp"
+fi
 [ -n "${ROOT}" ] && [ -d "${ROOT}" ] || die "no example at '${ROOT}'"
 
 SUDO=

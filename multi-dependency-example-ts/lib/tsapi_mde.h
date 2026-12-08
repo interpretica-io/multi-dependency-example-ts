@@ -33,6 +33,9 @@ extern "C" {
 /** The agent this suite works on. */
 #define TSAPI_MDE_TA   "Agt_A"
 
+/** The agent the web hardening tests work on. */
+#define TSAPI_MDE_TA_DELTA   "Delta"
+
 /** What a test needs to talk to the agent. */
 typedef struct tsapi_mde_session {
     const char         *ta;      /**< Agent name. */
@@ -50,6 +53,18 @@ typedef struct tsapi_mde_session {
  */
 extern te_errno tsapi_mde_session_init(tsapi_mde_session *session,
                                        const char *name);
+
+/**
+ * Open a session on a named agent.
+ *
+ * @param[out] session  Session.
+ * @param[in]  ta       Agent name.
+ * @param[in]  name     Name for the RPC server, unique within the test.
+ *
+ * @return Status code.
+ */
+extern te_errno tsapi_mde_session_init_ta(tsapi_mde_session *session,
+                                          const char *ta, const char *name);
 
 /**
  * Close a session.
