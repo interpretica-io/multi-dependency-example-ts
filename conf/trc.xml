@@ -1202,6 +1202,41 @@
               <arg name="after">slow_body</arg>
             </iter>
           </test>
+          <test name="web_param_findings" type="script">
+            <objective/>
+            <notes>Bad hops and value, request line limits, gateway start-up errors</notes>
+            <iter result="FAILED">
+              <arg name="scenario">hops</arg>
+              <notes>non-numeric-hops-accepted: abc and 99999999999 fall back to 6</notes>
+              <results>
+                <result value="FAILED">
+                  <verdict>non-numeric-hops-accepted confirmed: gateway-rs and service-go accepted a bad hops with a non-400 answer</verdict>
+                </result>
+              </results>
+            </iter>
+            <iter result="FAILED">
+              <arg name="scenario">value</arg>
+              <notes>nan-inf-value-accepted: NaN, Inf and 1e400 are accepted</notes>
+              <results>
+                <result value="FAILED">
+                  <verdict>nan-inf-value-accepted confirmed: gateway-rs and service-go accepted a bad value with a non-400 answer</verdict>
+                </result>
+              </results>
+            </iter>
+            <iter result="PASSED">
+              <arg name="scenario">request_line</arg>
+              <notes>oversize-request-line-limit: the limits are expected to hold</notes>
+            </iter>
+            <iter result="FAILED">
+              <arg name="scenario">startup</arg>
+              <notes>gateway-startup-panic: known-bad control, fails until the gateway exits cleanly</notes>
+              <results>
+                <result value="FAILED">
+                  <verdict>gateway-startup-panic confirmed: the gateway panicked or gave no clean error on a bad start</verdict>
+                </result>
+              </results>
+            </iter>
+          </test>
           <test name="epilogue" type="script">
             <objective/>
             <notes></notes>

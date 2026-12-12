@@ -8,6 +8,7 @@ tests = [
     'web_hops_cap',
     'web_go_slow_body',
     'web_valid_request_control',
+    'web_param_findings',
 ]
 
 foreach test : tests
