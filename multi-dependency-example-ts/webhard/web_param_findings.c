@@ -28,6 +28,26 @@
 #define N_CONN      300
 #define IDLE_WAIT_S 7.0
 
+/*
+ * The case functions are not main(), so they cannot use the macros that jump
+ * to main()'s cleanup label. They record the verdict or the skip text here
+ * and return; main() then raises it with TEST_VERDICT or TEST_SKIP.
+ */
+static char verdict_msg[512];
+static char skip_msg[256];
+
+#define CASE_VERDICT(...)                                           \
+    do {                                                            \
+        snprintf(verdict_msg, sizeof(verdict_msg), __VA_ARGS__);    \
+        return;                                                     \
+    } while (0)
+
+#define CASE_SKIP(...)                                              \
+    do {                                                            \
+        snprintf(skip_msg, sizeof(skip_msg), __VA_ARGS__);          \
+        return;                                                     \
+    } while (0)
+
 /** The two services the parameter cases attack. */
 static unsigned int ports[2];
 
@@ -226,10 +246,10 @@ case_hops_value(tsapi_mde_session *session, tsapi_mde_report *report,
                sweep_bad(session, report, "value=%s&hops=1", bad_val, 4,
                          "1.5", hyp, "web.bad-value", who, sizeof(who));
     if (n < 0)
-        TEST_VERDICT("%s control-broken: a valid request did not give 200",
+        CASE_VERDICT("%s control-broken: a valid request did not give 200",
                      hyp);
     if (n > 0)
-        TEST_VERDICT("%s confirmed: %s accepted a bad %s with a non-400 "
+        CASE_VERDICT("%s confirmed: %s accepted a bad %s with a non-400 "
                      "answer", hyp, who, hops ? "hops" : "value");
     TEST_ARTIFACT("%s not confirmed: every bad value gave 400", hyp);
 }
@@ -251,7 +271,7 @@ case_request_line(tsapi_mde_session *session, tsapi_mde_report *report)
     TEST_STEP("Control: a normal short request gives a normal answer");
     wh_get_ring(session, ports[0], "2", 5000, &r);
     if (!wh_status_normal(r.status))
-        TEST_VERDICT("%s control-broken: a short request got no normal "
+        CASE_VERDICT("%s control-broken: a short request got no normal "
                      "answer", hyp);
 
     TEST_STEP("Request lines of 8192 and 8193 bytes");
@@ -282,7 +302,7 @@ case_request_line(tsapi_mde_session *session, tsapi_mde_report *report)
     TEST_STEP("One idle socket must be closed in about 6 s");
     s = wh_connect(session, ports[0]);
     if (s < 0)
-        TEST_VERDICT("%s: the gateway does not accept a connection", hyp);
+        CASE_VERDICT("%s: the gateway does not accept a connection", hyp);
     r.closed = false;
     r.len = 0;
     {
@@ -327,7 +347,7 @@ case_request_line(tsapi_mde_session *session, tsapi_mde_report *report)
                                  "no answer after flood");
     }
     if (bad)
-        TEST_VERDICT("%s confirmed: %s", hyp, why);
+        CASE_VERDICT("%s confirmed: %s", hyp, why);
     TEST_ARTIFACT("%s not confirmed: the limits hold", hyp);
 }
 
@@ -345,11 +365,11 @@ case_startup(tsapi_mde_session *session, const tsapi_mde_dut *dut,
 
     TEST_STEP("Known-bad control: a planted panic must be judged unclean");
     if (startup_clean(101, "thread 'main' panicked at src/main.rs:39"))
-        TEST_VERDICT("%s control-broken: a panic was judged clean", hyp);
+        CASE_VERDICT("%s control-broken: a panic was judged clean", hyp);
 
     TEST_STEP("Build the gateway with a contract that lacks its row");
     if (!tsapi_mde_have(session, "cargo"))
-        TEST_SKIP("There is no cargo on the agent");
+        CASE_SKIP("There is no cargo on the agent");
     if (tsapi_mde_sh(session, 600000, &res,
                      "T=/tmp/webhard-norow && rm -rf $T && "
                      "mkdir -p $T/web && ln -s '%s/dist' $T/dist && "
@@ -362,7 +382,7 @@ case_startup(tsapi_mde_session *session, const tsapi_mde_dut *dut,
         !tsapi_mde_sh_ok(&res))
     {
         tsapi_mde_sh_result_free(&res);
-        TEST_VERDICT("%s not settled: the gateway with the changed contract "
+        CASE_VERDICT("%s not settled: the gateway with the changed contract "
                      "did not build", hyp);
     }
     tsapi_mde_sh_result_free(&res);
@@ -370,7 +390,7 @@ case_startup(tsapi_mde_session *session, const tsapi_mde_dut *dut,
     TEST_STEP("Start it: the contract has no row for the gateway");
     snprintf(gw, sizeof(gw), "/tmp/webhard-norow/target/release/gateway-rs");
     if (!run_gateway(session, dut, gw, &code, err, sizeof(err)))
-        TEST_VERDICT("%s not settled: the gateway did not run", hyp);
+        CASE_VERDICT("%s not settled: the gateway did not run", hyp);
     TEST_ARTIFACT("%s: missing row: exit code %d, stderr: %.200s", hyp, code,
                   err);
     if (!startup_clean(code, err))
@@ -384,13 +404,13 @@ case_startup(tsapi_mde_session *session, const tsapi_mde_dut *dut,
     TEST_STEP("Start the gateway with its port already bound");
     s = bind_port(session, ports[0]);
     if (s < 0)
-        TEST_VERDICT("%s not settled: the gateway port could not be bound "
+        CASE_VERDICT("%s not settled: the gateway port could not be bound "
                      "for the test", hyp);
     snprintf(gw, sizeof(gw), "%s/gateway-rs", dut->bin);
     if (!run_gateway(session, dut, gw, &code, err, sizeof(err)))
     {
         wh_close(session, s);
-        TEST_VERDICT("%s not settled: the gateway did not run", hyp);
+        CASE_VERDICT("%s not settled: the gateway did not run", hyp);
     }
     wh_close(session, s);
     TEST_ARTIFACT("%s: busy port: exit code %d, stderr: %.200s", hyp, code,
@@ -404,7 +424,7 @@ case_startup(tsapi_mde_session *session, const tsapi_mde_dut *dut,
     }
 
     if (panic)
-        TEST_VERDICT("%s confirmed: the gateway panicked or gave no clean "
+        CASE_VERDICT("%s confirmed: the gateway panicked or gave no clean "
                      "error on a bad start", hyp);
     TEST_ARTIFACT("%s not confirmed: clean errors and non-zero exits", hyp);
 }
@@ -454,6 +474,11 @@ main(int argc, char **argv)
         case_startup(&session, &dut, &report);
     else
         TEST_FAIL("Unknown scenario %s", scenario);
+
+    if (skip_msg[0] != '\0')
+        TEST_SKIP("%s", skip_msg);
+    if (verdict_msg[0] != '\0')
+        TEST_VERDICT("%s", verdict_msg);
 
     TEST_SUCCESS;
 
