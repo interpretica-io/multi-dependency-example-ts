@@ -114,6 +114,14 @@ while test -n "$1" ; do
     shift 1
 done
 
+# conf/trc.xml and every package.xml must follow the rules of the TE
+# parser: one broken element and the Tester runs no test at all, with the
+# reason deep in the raw log. Stop here instead, with the file, the line
+# and the fix.
+python3 "${TS_TOPDIR}/scripts/check-ts-xml.py" "${TS_TOPDIR}" ||
+    run_fail "conf/trc.xml or a package.xml is invalid (see above): no test" \
+             "would run. Fix it and start the run again."
+
 source "${TE_BASE}/scripts/lib.meta"
 
 te_meta_test_suite multi-dependency-example-ts ATS
