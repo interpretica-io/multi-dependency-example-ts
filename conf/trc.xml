@@ -1151,10 +1151,22 @@
           </test>
           <test name="web_valid_request_control" type="script">
             <objective/>
-            <notes>H4: after oversized_line</notes>
+            <notes>H4: a valid request still gets a normal answer, after each of H1 to H3</notes>
             <iter result="PASSED">
-              <notes/>
               <arg name="after">oversized_line</arg>
+              <notes/>
+            </iter>
+            <iter result="PASSED">
+              <arg name="after">idle_connections</arg>
+              <notes/>
+            </iter>
+            <iter result="PASSED">
+              <arg name="after">hops_cap</arg>
+              <notes/>
+            </iter>
+            <iter result="PASSED">
+              <arg name="after">slow_body</arg>
+              <notes/>
             </iter>
           </test>
           <test name="web_gateway_idle_connections" type="script">
@@ -1164,14 +1176,6 @@
               <notes/>
             </iter>
           </test>
-          <test name="web_valid_request_control" type="script">
-            <objective/>
-            <notes>H4: after idle_connections</notes>
-            <iter result="PASSED">
-              <notes/>
-              <arg name="after">idle_connections</arg>
-            </iter>
-          </test>
           <test name="web_hops_cap" type="script">
             <objective/>
             <notes>H2: hops=2000000000 and -1 must give 400 or a count of at most 6</notes>
@@ -1179,27 +1183,11 @@
               <notes/>
             </iter>
           </test>
-          <test name="web_valid_request_control" type="script">
-            <objective/>
-            <notes>H4: after hops_cap</notes>
-            <iter result="PASSED">
-              <notes/>
-              <arg name="after">hops_cap</arg>
-            </iter>
-          </test>
           <test name="web_go_slow_body" type="script">
             <objective/>
             <notes>H3: a stalled body must be closed within 15 s</notes>
             <iter result="PASSED">
               <notes/>
-            </iter>
-          </test>
-          <test name="web_valid_request_control" type="script">
-            <objective/>
-            <notes>H4: after slow_body</notes>
-            <iter result="PASSED">
-              <notes/>
-              <arg name="after">slow_body</arg>
             </iter>
           </test>
           <test name="web_param_findings" type="script">

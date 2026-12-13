@@ -86,28 +86,28 @@
             <arg name="after"><value>slow_body</value></arg>
         </run>
 
-        <run name="web_param_findings_hops">
+        <run>
             <script name="web_param_findings">
                 <objective>Send hops=-1, 7, abc and 99999999999 to the gateway and service-go; hops=3 is the control (non-numeric-hops-accepted).</objective>
             </script>
             <arg name="scenario"><value>hops</value></arg>
         </run>
 
-        <run name="web_param_findings_value">
+        <run>
             <script name="web_param_findings">
                 <objective>Send value=NaN, Inf, -Inf and 1e400 to the gateway and service-go; value=1.5 is the control (nan-inf-value-accepted).</objective>
             </script>
             <arg name="scenario"><value>value</value></arg>
         </run>
 
-        <run name="web_param_findings_request_line">
+        <run>
             <script name="web_param_findings">
                 <objective>Request lines of 8192 and 8193 bytes, an idle socket and 300 connections on the gateway (oversize-request-line-limit).</objective>
             </script>
             <arg name="scenario"><value>request_line</value></arg>
         </run>
 
-        <run name="web_param_findings_startup">
+        <run>
             <script name="web_param_findings">
                 <objective>Start the gateway without its contract row and with its port bound (gateway-startup-panic).</objective>
             </script>
